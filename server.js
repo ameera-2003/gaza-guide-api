@@ -70,6 +70,49 @@ app.get("/api/seed-shelters", wrap(async (req, res) => {
   res.json({ message: "تمت إضافة 25 خدمة إيواء بنجاح إلى Firestore!", count: shelterServices.length });
 }));
 
+// مسار مؤقت لتوحيد أسماء المناطق والحالات لخدمات الإيواء
+app.get("/api/fix-shelters", wrap(async (req, res) => {
+  const snapshot = await col.where("category", "==", "إيواء").get();
+  if (snapshot.empty) {
+    return res.json({ message: "لا توجد خدمات إيواء لتعديلها" });
+  }
+
+  const areaMap = {
+    "غزة": "مدينة غزة",
+    "خانيونس": "خان يونس",
+    "جباليا": "شمال غزة",
+    "دير البلح": "الوسطى",
+    "النصيرات": "الوسطى",
+    "البريج": "الوسطى",
+    "المغازي": "الوسطى"
+  };
+
+  const statusMap = {
+    "متاح": "متاحة",
+    "ممتلئ جزئياً": "محدودة",
+    "مزدحم": "محدودة"
+  };
+
+  const batch = admin.firestore().batch();
+  let updatedCount = 0;
+
+  snapshot.docs.forEach(doc => {
+    const data = doc.data();
+    const updates = {};
+
+    if (areaMap[data.area]) updates.area = areaMap[data.area];
+    if (statusMap[data.status]) updates.status = statusMap[data.status];
+
+    if (Object.keys(updates).length > 0) {
+      batch.update(doc.ref, updates);
+      updatedCount++;
+    }
+  });
+
+  await batch.commit();
+  res.json({ message: "تم توحيد المناطق والحالات بنجاح!", updatedCount });
+}));
+
 app.get("/api/services", wrap(async (req, res) => {
   const s = await col.get();
   res.json(s.docs.map(d => ({id: d.id, ...d.data()})));
